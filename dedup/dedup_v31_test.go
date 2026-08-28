@@ -10,7 +10,7 @@ import (
 
 // TestGetRecentPeriods 测试获取最近周期功能
 func TestGetRecentPeriods(t *testing.T) {
-	cfg := DefaultConfig()
+	cfg := testConfig(t)
 	cfg.PeriodHours = 4 // 4小时周期
 
 	dm, err := NewDedupManager(cfg)
@@ -39,7 +39,7 @@ func TestGetRecentPeriods(t *testing.T) {
 func TestSaveToFileCacheWithFiltering(t *testing.T) {
 	// 创建临时目录
 	tmpDir := t.TempDir()
-	cfg := DefaultConfig()
+	cfg := testConfig(t)
 	cfg.PeriodHours = 4
 	cfg.FileCacheDir = tmpDir
 	cfg.FileCacheName = "test_cache.json"
@@ -99,7 +99,7 @@ func TestSaveToFileCacheWithFiltering(t *testing.T) {
 
 // TestIsContentOnceUsesAsyncManager 测试 IsContentOnce 使用 AsyncManager
 func TestIsContentOnceUsesAsyncManager(t *testing.T) {
-	cfg := DefaultConfig()
+	cfg := testConfig(t)
 	cfg.PeriodHours = 4
 	cfg.FileCacheDir = t.TempDir()
 
@@ -133,7 +133,7 @@ func TestIsContentOnceUsesAsyncManager(t *testing.T) {
 
 // TestClearPeriodUsesAsyncManager 测试 ClearPeriod 使用 AsyncManager
 func TestClearPeriodUsesAsyncManager(t *testing.T) {
-	cfg := DefaultConfig()
+	cfg := testConfig(t)
 	cfg.PeriodHours = 4
 	cfg.FileCacheDir = t.TempDir()
 
@@ -168,7 +168,7 @@ func TestClearPeriodUsesAsyncManager(t *testing.T) {
 
 // TestCleanupUsesAsyncManager 测试 Cleanup 使用 AsyncManager
 func TestCleanupUsesAsyncManager(t *testing.T) {
-	cfg := DefaultConfig()
+	cfg := testConfig(t)
 	cfg.PeriodHours = 4
 	cfg.FileCacheDir = t.TempDir()
 
@@ -219,7 +219,7 @@ func TestMaxFileCachePeriodsConstant(t *testing.T) {
 
 // BenchmarkGetRecentPeriods 性能测试
 func BenchmarkGetRecentPeriods(b *testing.B) {
-	cfg := DefaultConfig()
+	cfg := testConfig(b)
 	dm, _ := NewDedupManager(cfg)
 
 	b.ResetTimer()
@@ -230,8 +230,7 @@ func BenchmarkGetRecentPeriods(b *testing.B) {
 
 // BenchmarkIsContentOnce 性能测试
 func BenchmarkIsContentOnce(b *testing.B) {
-	cfg := DefaultConfig()
-	cfg.FileCacheDir = b.TempDir()
+	cfg := testConfig(b)
 	dm, _ := NewDedupManager(cfg)
 
 	b.ResetTimer()

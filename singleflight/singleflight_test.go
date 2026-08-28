@@ -147,7 +147,7 @@ func TestCallDone(t *testing.T) {
 		{
 			name: "使用零值",
 			call: &Call{},
-			want: true, // endTime 是零值表示已完成
+			want: false, // endTime 零值表示调用未完成
 		},
 	}
 
@@ -260,7 +260,12 @@ func TestDoWithError(t *testing.T) {
 	})
 
 	t.Run("并发错误调用", func(t *testing.T) {
+		// 阻塞首个执行者，确保5个调用都处于 in-flight 状态后再放行
+		firstEntered := make(chan struct{})
+		release := make(chan struct{})
+		var once sync.Once
 		callCount := 0
+		var countMu sync.Mutex
 		var wg sync.WaitGroup
 
 		for i := 0; i < 5; i++ {
@@ -268,7 +273,11 @@ func TestDoWithError(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				result, err := group.Do("error_key", func() (any, error) {
+					countMu.Lock()
 					callCount++
+					countMu.Unlock()
+					once.Do(func() { close(firstEntered) })
+					<-release
 					return nil, fmt.Errorf("concurrent error")
 				})
 
@@ -281,10 +290,13 @@ func TestDoWithError(t *testing.T) {
 			}()
 		}
 
+		<-firstEntered
+		time.Sleep(50 * time.Millisecond) // 等待其余调用者进入等待队列
+		close(release)
 		wg.Wait()
 
 		if callCount != 1 {
-			t.Errorf("即使错误也应该只调用一次，实际调用 %d 次", callCount)
+			t.Errorf("并发中的错误调用应该只执行一次，实际调用 %d 次", callCount)
 		}
 	})
 }
@@ -345,6 +357,10 @@ func TestDoChan(t *testing.T) {
 	})
 
 	t.Run("并发DoChan调用", func(t *testing.T) {
+		// 阻塞首个执行者，确保5个调用都处于 in-flight 状态后再放行
+		firstEntered := make(chan struct{})
+		release := make(chan struct{})
+		var once sync.Once
 		callCount := 0
 		var mu sync.Mutex
 		var wg sync.WaitGroup
@@ -357,6 +373,8 @@ func TestDoChan(t *testing.T) {
 					mu.Lock()
 					callCount++
 					mu.Unlock()
+					once.Do(func() { close(firstEntered) })
+					<-release
 					return "result", nil
 				})
 
@@ -367,6 +385,9 @@ func TestDoChan(t *testing.T) {
 			}()
 		}
 
+		<-firstEntered
+		time.Sleep(50 * time.Millisecond) // 等待其余调用者进入等待队列
+		close(release)
 		wg.Wait()
 
 		if callCount != 1 {
@@ -764,7 +785,12 @@ func TestIntegrationErrorHandling(t *testing.T) {
 	group := &CallGroup{}
 
 	t.Run("错误共享", func(t *testing.T) {
+		// 单飞只合并"同时进行中"的调用：阻塞首个执行者，确保其余调用先进入等待队列
+		firstEntered := make(chan struct{})
+		release := make(chan struct{})
+		var once sync.Once
 		callCount := 0
+		var countMu sync.Mutex
 		var wg sync.WaitGroup
 
 		for i := 0; i < 10; i++ {
@@ -772,7 +798,11 @@ func TestIntegrationErrorHandling(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				result, err := group.Do("error_key", func() (any, error) {
+					countMu.Lock()
 					callCount++
+					countMu.Unlock()
+					once.Do(func() { close(firstEntered) })
+					<-release
 					return nil, fmt.Errorf("db connection failed")
 				})
 
@@ -785,24 +815,34 @@ func TestIntegrationErrorHandling(t *testing.T) {
 			}()
 		}
 
+		<-firstEntered
+		time.Sleep(50 * time.Millisecond) // 等待其余调用者进入等待队列
+		close(release)
 		wg.Wait()
 
 		if callCount != 1 {
-			t.Errorf("即使错误也应该只调用一次，实际调用 %d 次", callCount)
+			t.Errorf("并发中的错误调用应该只执行一次，实际调用 %d 次", callCount)
 		}
 	})
 
 	t.Run("重试场景", func(t *testing.T) {
 		attempt := 0
-
-		// 第一次失败，第二次成功
-		result, err := group.Do("retry_key", func() (any, error) {
+		callback := func() (any, error) {
 			attempt++
 			if attempt == 1 {
 				return nil, fmt.Errorf("first attempt failed")
 			}
 			return "success", nil
-		})
+		}
+
+		// 第一次失败
+		_, err := group.Do("retry_key", callback)
+		if err == nil {
+			t.Error("第一次调用应该失败")
+		}
+
+		// 第二次重试成功（单飞不缓存已完成的结果，串行重试会重新执行回调）
+		result, err := group.Do("retry_key", callback)
 
 		if err != nil {
 			t.Errorf("重试应该成功，error = %v", err)
@@ -821,6 +861,11 @@ func TestIntegrationTiming(t *testing.T) {
 	group := &CallGroup{}
 
 	t.Run("快速连续调用", func(t *testing.T) {
+		// 阻塞首个执行者，确保5个调用都处于 in-flight 状态后才真正执行
+		// （单飞只合并进行中的调用，无缓存语义；瞬时回调下先后到达的调用会各自执行）
+		firstEntered := make(chan struct{})
+		release := make(chan struct{})
+		var once sync.Once
 		results := make([]any, 5)
 		var wg sync.WaitGroup
 
@@ -829,19 +874,23 @@ func TestIntegrationTiming(t *testing.T) {
 			go func(idx int) {
 				defer wg.Done()
 				result, _ := group.Do("timing_key", func() (any, error) {
-					return idx, nil
+					once.Do(func() { close(firstEntered) })
+					<-release
+					return "shared_result", nil
 				})
 				results[idx] = result
 			}(i)
 		}
 
+		<-firstEntered
+		time.Sleep(50 * time.Millisecond) // 等待其余调用者进入等待队列
+		close(release)
 		wg.Wait()
 
 		// 所有结果应该相同
-		firstResult := results[0]
 		for i, result := range results {
-			if result != firstResult {
-				t.Errorf("results[%d] = %v, 应该与 results[0] = %v 相同", i, result, firstResult)
+			if result != "shared_result" {
+				t.Errorf("results[%d] = %v, 应该共享结果 %v", i, result, "shared_result")
 			}
 		}
 	})

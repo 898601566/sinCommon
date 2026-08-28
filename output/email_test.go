@@ -2,6 +2,7 @@ package output
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/spf13/viper"
@@ -389,8 +390,9 @@ func TestValidateEmailConfig(t *testing.T) {
 			}
 
 			if tt.wantErr && tt.errMsg != "" && err != nil {
-				if err.Error() != tt.errMsg {
-					t.Errorf("validateEmailConfig() error = %v, want %v", err, tt.errMsg)
+				// 用 Contains 断言：实现文案附带配置项提示（如"请设置 email.from"），前缀匹配即可
+				if !strings.Contains(err.Error(), tt.errMsg) {
+					t.Errorf("validateEmailConfig() error = %v, want包含 %v", err, tt.errMsg)
 				}
 			}
 		})
@@ -400,6 +402,9 @@ func TestValidateEmailConfig(t *testing.T) {
 // ========== TestLoadEmailConfig 测试配置加载 ==========
 
 func TestLoadEmailConfig(t *testing.T) {
+	// 测试结束后清理全局 viper 状态，避免污染后续测试
+	t.Cleanup(func() { viper.Reset() })
+
 	// 设置 viper 配置
 	viper.Set("email.from", "config@example.com")
 	viper.Set("email.to", "config@example.com")
@@ -488,6 +493,10 @@ func TestLoadEmailConfig(t *testing.T) {
 // ========== TestLoadEmailConfigToList 测试toList配置 ==========
 
 func TestLoadEmailConfigToList(t *testing.T) {
+	// 重置全局 viper，避免前序测试残留的 email.to 干扰 toList 回退逻辑
+	viper.Reset()
+	t.Cleanup(func() { viper.Reset() })
+
 	// 测试 toList 配置
 	viper.Set("email.from", "sender@example.com")
 	viper.Set("email.toList", []string{"user1@example.com", "user2@example.com"})

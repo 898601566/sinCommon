@@ -5,7 +5,7 @@ import (
 	"net/smtp"
 	"strings"
 
-	log "github.com/898601566/sinCommon/pkg/log"
+	log "github.com/898601566/sinCommon/log"
 
 	"github.com/jordan-wright/email"
 	"github.com/spf13/viper"

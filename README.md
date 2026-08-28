@@ -1,26 +1,67 @@
-# Common - 通用工具库
+# sinCommon - 通用工具库
 
-Common 是 Sin 框架的基础工具库，提供各模块通用的工具函数和基础组件。
+sinCommon 是 Sin 框架的基础工具库，提供各模块通用的工具函数和基础组件。
+
+**仓库地址**: https://github.com/898601566/sinCommon
 
 ## 功能特性
 
 - ✅ **日志系统**: 基于 Uber Zap 的高性能日志，支持按小时轮转、彩色输出、多路径管理
-- ✅ **加密工具**: MD5/SHA1/SHA256/SHA512 哈希算法，AES 128位 CBC模式加密解密
-- ✅ **HTTP 客户端**: 简洁的 HTTP 请求封装
+- ✅ **加密工具**: MD5/SHA1/SHA224/SHA256/SHA384/SHA512 哈希算法，AES 128位 CBC模式加密解密
+- ✅ **HTTP 客户端**: GET/POST 请求封装、连接池、代理支持、gzip 自动解压
 - ✅ **字符串处理**: 路径处理、分割拼接、长度截取（支持中文）、大小写转换、清理替换
 - ✅ **字节操作**: 字节转换、编码解码、分割拼接、填充修剪
-- ✅ **数字处理**: 数字转换、格式化、精度控制、中文数字
-- ✅ **切片操作**: 切片的增删改查、统计、转换
+- ✅ **数字处理**: 数字转换、价格格式化、精度控制、百分比转换
+- ✅ **时间处理**: 日期时间格式化、日期计算、周期 key 生成
+- ✅ **切片操作**: 泛型切片的增删改查、统计、转换
 - ✅ **单飞模式**: 防止缓存击穿的并发控制，支持同步/异步/超时调用
 - ✅ **异步任务管理**: Goroutine 池，防止 goroutine 泄漏，支持并发限制和优雅关闭
 - ✅ **周期性去重**: 支持可配置周期的去重管理，三级存储策略（Redis/文件/内存）
 - ✅ **事件总线**: 发布-订阅模式的事件系统，支持异步处理和并发安全
+- ✅ **通知输出**: 钉钉、邮件、IYUU、Server酱消息推送
 - ✅ **工具函数**: 类型判断、空值检查、API 响应封装
 
 ## 安装
 
 ```bash
-go mod tidy
+go get github.com/898601566/sinCommon
+```
+
+国内用户建议配置模块代理：
+
+```bash
+go env -w GOPROXY=https://goproxy.cn,direct
+```
+
+### 子包导入路径
+
+本库按功能拆分为多个子包，按需导入：
+
+| 功能 | 导入路径 | 包名 |
+|------|----------|------|
+| 日志系统 | `github.com/898601566/sinCommon/log` | `log` |
+| 加密哈希 | `github.com/898601566/sinCommon/crypto` | `crypto` |
+| HTTP 客户端 | `github.com/898601566/sinCommon/sinhttp` | `sinhttp` |
+| 字符串处理 | `github.com/898601566/sinCommon/str` | `str` |
+| 字节操作 | `github.com/898601566/sinCommon/sinbyte` | `sinbyte` |
+| 数字处理 | `github.com/898601566/sinCommon/num` | `num` |
+| 时间处理 | `github.com/898601566/sinCommon/sintime` | `sintime` |
+| 切片操作 | `github.com/898601566/sinCommon/slice` | `slice` |
+| 工具函数 | `github.com/898601566/sinCommon/util` | `util` |
+| 异步任务管理 | `github.com/898601566/sinCommon/async` | `async` |
+| 周期性去重 | `github.com/898601566/sinCommon/dedup` | `dedup` |
+| 事件总线 | `github.com/898601566/sinCommon/events` | `events` |
+| 单飞模式 | `github.com/898601566/sinCommon/singleflight` | `singleFlight` |
+| 通知输出 | `github.com/898601566/sinCommon/output` | `output` |
+
+与标准库或内置类型重名的 `http`、`byte`、`time` 已加 `sin` 前缀（`sinhttp`、`sinbyte`、`sintime`），直接导入即可，无需别名：
+
+```go
+import (
+    "github.com/898601566/sinCommon/sinhttp"
+    "github.com/898601566/sinCommon/sinbyte"
+    "github.com/898601566/sinCommon/sintime"
+)
 ```
 
 ## 依赖
@@ -39,7 +80,7 @@ require (
 
 ### 并发安全改进要点
 
-**日志系统 (pkg/log)**
+**日志系统 (log)**
 - ✅ 日志实例映射使用读写锁保护
 - ✅ 回调函数更新使用独立锁保护
 - ✅ 清理日期使用原子操作
@@ -52,27 +93,32 @@ require (
 ### 并发安全使用指南
 
 ```go
+import (
+    "github.com/898601566/sinCommon/dedup"
+    "github.com/898601566/sinCommon/log"
+)
+
 // ✓ 安全：多个 goroutine 可以同时使用日志
 go func() {
-    common.InfoLog("goroutine 1")
+    log.InfoLog("goroutine 1")
 }()
 
 go func() {
-    common.InfoLog("goroutine 2")
+    log.InfoLog("goroutine 2")
 }()
 
 // ✓ 安全：每个 goroutine 创建独立的日志实例
 for i := 0; i < 10; i++ {
     go func(id int) {
-        logger := common.NewSinLog(fmt.Sprintf("worker/%d", id))
+        logger := log.NewSinLog(fmt.Sprintf("worker/%d", id))
         logger.InfoLog("working")
     }(i)
 }
 
 // ✓ 安全：配置对象通过值传递
-cfg := common.DefaultDedupConfig()
+cfg := dedup.DefaultConfig()
 cfg.PeriodHours = 4
-dm, _ := common.NewDedupManager(cfg)
+dm, _ := dedup.NewDedupManager(cfg)
 ```
 
 ## 使用指南
@@ -80,27 +126,27 @@ dm, _ := common.NewDedupManager(cfg)
 ### 日志系统
 
 ```go
-import "sin/common"
+import "github.com/898601566/sinCommon/log"
 
-// 使用默认日志实例
-common.InfoLog("这是一条信息日志")
-common.ErrorLogf("错误: %s", err)
-common.Print("输出到控制台")
+// 使用包级默认日志
+log.InfoLog("这是一条信息日志")
+log.ErrorLogf("错误: %s", err)
+log.Print("输出到控制台")
 
 // 创建自定义路径的日志实例
-logger := common.NewSinLog("myapp/module")
+logger := log.NewSinLog("myapp/module")
 logger.InfoLog("模块日志")
 logger.SetAfterInfo(func(format string, v ...any) {
     // 自定义日志输出后的处理
 })
 
 // 设置日志目录
-common.SetLogDir("./logs")
+log.SetLogDir("./logs")
 
 // 异常恢复和调用栈追踪
 defer func() {
     if r := recover(); r != nil {
-        common.RecoverTrace(r)
+        log.RecoverTrace(r)
     }
 }()
 ```
@@ -108,256 +154,282 @@ defer func() {
 ### 加密工具
 
 ```go
-import "sin/common"
+import "github.com/898601566/sinCommon/crypto"
 
 // MD5 哈希
-hash := common.Md5Encode("password")
-hashBytes := common.Md5Bytes([]byte("password"))
+hash := crypto.Md5Encode("password")
+hashBytes := crypto.Md5Bytes([]byte("password"))
 
 // SHA 哈希系列
-sha1 := common.Sha1Encode("data")
-sha256 := common.Sha256Encode("data")
-sha512 := common.Sha512Encode("data")
+sha1 := crypto.Sha1Encode("data")
+sha256 := crypto.Sha256Encode("data")
+sha512 := crypto.Sha512Encode("data")
 
 // 文件哈希
-hash, err := common.Md5File("/path/to/file")
-hash, err = common.Sha256File("/path/to/file")
+hash, err := crypto.Md5File("/path/to/file")
+hash, err = crypto.Sha256File("/path/to/file")
 
 // AES 128位 CBC模式加密解密
 key := []byte("1234567890123456") // 16字节密钥
 iv := []byte("1234567890123456")  // 16字节初始化向量
 
-encrypted, err := common.AES128CBCEncrypt([]byte("plaintext"), key, iv)
-decrypted, err := common.AES128CBCDecrypt(encrypted, key, iv)
-
-// 十六进制编码
-hexStr := common.BytesToHex([]byte{0x01, 0x02})
-data, err := common.HexToBytes("0102")
+encrypted, err := crypto.AES128CBCEncrypt([]byte("plaintext"), key, iv)
+decrypted, err := crypto.AES128CBCDecrypt(encrypted, key, iv)
 ```
 
 ### HTTP 客户端
 
 ```go
-import "sin/common"
+import "github.com/898601566/sinCommon/sinhttp"
 
-// 发送 GET 请求
-resp, err := common.CurlGet("http://example.com/api")
+// 发送 GET 请求（内部使用连接池，自动处理 gzip 解压）
+data := sinhttp.Get("http://example.com/api")
 
 // 发送 POST 请求
-resp, err := common.CurlPost("http://example.com/api", jsonData)
+data = sinhttp.Post("http://example.com/api", jsonData, "application/json")
 
-// 发送 PUT 请求
-resp, err := common.CurlPut("http://example.com/api", jsonData)
+// 通过代理发送 GET 请求（携带自定义 Header）
+data = sinhttp.ProxyGet("http://example.com/api", map[string]string{
+    "Authorization": "Bearer token",
+})
 
-// 发送 DELETE 请求
-resp, err := common.CurlDelete("http://example.com/api")
+// 获取共享连接池客户端，配合标准库使用
+client := sinhttp.GetSharedClient()
 
-// 自定义请求
-req := &CommonRequest{
-    Url:    "http://example.com/api",
-    Method: "GET",
-    Header: map[string]string{"Authorization": "Bearer token"},
-}
-resp, err := CommonCurl(req)
+// 查看连接池统计信息
+stats := sinhttp.GetHTTPStats()
 ```
 
 ### 字符串处理
 
 ```go
-import "sin/common"
+import "github.com/898601566/sinCommon/str"
 
 // 路径和URL处理
-parts := common.PathToList("/api/v1/users")
-path := common.ExtractPath("http://example.com/api/users")
-port := common.GetPort("example.com:8080")
+parts := str.PathToList("/api/v1/users")
+path := str.ExtractPath("http://example.com/api/users")
+port := str.GetPort("example.com:8080")
 
 // 字符串分割和拼接
-placeholders := common.GetPlaceholder(3, ",") // "?,?,?"
-first := common.GetSplitFirst("a:b:c", ":")  // "a"
-last := common.GetSplitLast("a:b:c", ":")    // "c"
-result := common.Connect("a", "b", "c")       // "abc"
+placeholders := str.GetPlaceholder(3, ",") // "?,?,?"
+first := str.GetSplitFirst("a:b:c", ":")  // "a"
+last := str.GetSplitLast("a:b:c", ":")    // "c"
+result := str.Connect("a", "b", "c")      // "abc"
 
 // 字符串长度和截取（支持中文）
-length := common.GetStringLength("你好世界") // 4
-first3 := common.FirstNChars("你好世界", 2)  // "你好"
-last2 := common.LastNChars("你好世界", 2)    // "世界"
-substr := common.Substr("你好世界", 1, 2)    // "好世"
+length := str.GetStringLength("你好世界") // 4
+first3 := str.FirstNChars("你好世界", 2)  // "你好"
+last2 := str.LastNChars("你好世界", 2)    // "世界"
+substr := str.Substr("你好世界", 1, 2)    // "好世"
 
 // 字符串判断
-isBlank := common.IsBlank("  ")   // true
-notBlank := common.IsNotBlank("a") // true
-anyBlank := common.IsAnyBlank("", "a", " ") // true
-isEmpty := common.IsEmpty("")      // true
+isBlank := str.IsBlank("  ")        // true
+notBlank := str.IsNotBlank("a")     // true
+anyBlank := str.IsAnyBlank("", "a", " ") // true
+isEmpty := str.IsEmpty("")          // true
 
 // 大小写转换（支持中文）
-upper := common.ToUpperCase("hello")       // "HELLO"
-lower := common.ToLowerCase("HELLO")       // "hello"
-swap := common.SwapCase("HelloWorld")      // "hELLOwORLD"
-camel := common.ToCamelCase("hello_world") // "HelloWorld"
-snake := common.ToSnakeCase("HelloWorld")  // "hello_world"
-kebab := common.ToKebabCase("HelloWorld")  // "hello-world"
+upper := str.ToUpperCase("hello")       // "HELLO"
+lower := str.ToLowerCase("HELLO")       // "hello"
+swap := str.SwapCase("HelloWorld")      // "hELLOwORLD"
+camel := str.ToCamelCase("hello_world") // "helloWorld"（小驼峰）
+snake := str.ToSnakeCase("HelloWorld")  // "hello_world"
+kebab := str.ToKebabCase("HelloWorld")  // "hello-world"
 
 // 字符串清理
-stripped := common.StripTags("<p>Hello</p>") // "Hello"
+stripped := str.StripTags("<p>Hello</p>") // "Hello"
 
 // 字符串分割和连接
-parts := common.SplitStr("a,b,c", ",")
-trimmed := common.SplitAndTrim(" a , b , c ", ",")
-joined := common.Join([]string{"a", "b", "c"}, ",")
+parts = str.SplitStr("a,b,c", ",")
+trimmed := str.SplitAndTrim(" a , b , c ", ",")
+joined := str.Join([]string{"a", "b", "c"}, ",")
 
 // 字符串替换
-replaced := common.ReplaceAll("hello", "l", "L")    // "heLLo"
-once := common.ReplaceOnce("hello", "l", "L")       // "HeLlo"
+replaced := str.ReplaceAll("hello", "l", "L") // "heLLo"
+once := str.ReplaceOnce("hello", "l", "L")    // "heLlo"（仅替换第一次出现）
 
 // 字符串统计
-count := common.CountStr("hello world", "l") // 3
-chars := common.CountChars("hello")         // map[h:1 e:1 l:2 o:2]
+count := str.CountStr("hello world", "l") // 3
+chars := str.CountChars("hello")          // map[h:1 e:1 l:2 o:2]
 
 // 字符串反转
-reversed := common.ReverseStr("hello") // "olleh"
+reversed := str.ReverseStr("hello") // "olleh"
 
 // 字符串填充和默认值
-padded := common.LeftPad("1", 3, "0")   // "001"
-padded := common.RightPad("1", 3, "0")  // "100"
-center := common.Center("1", 3, "0")   // "010"
-def := common.DefaultIfBlank("", "default")    // "default"
-def = common.DefaultIfEmpty("", "default")     // "default"
+padded := str.LeftPad("1", 3, "0")            // "001"
+padded = str.RightPad("1", 3, "0")            // "100"
+center := str.Center("1", 3, "0")             // "010"
+def := str.DefaultIfBlank("", "default")      // "default"
+def = str.DefaultIfEmpty("", "default")       // "default"
 ```
 
 ### 字节操作
 
 ```go
-import "sin/common"
+import "github.com/898601566/sinCommon/sinbyte"
 
 // 字节基本操作
-common.ReverseBytes(data)      // 原地反转
-isEmpty := common.IsBytesEmpty(data)
-equal := common.BytesEqual(a, b)
-cloned := common.CloneBytes(data)
+sinbyte.ReverseBytes(data)       // 原地反转
+isEmpty := sinbyte.IsBytesEmpty(data)
+equal := sinbyte.BytesEqual(a, b)
+cloned := sinbyte.CloneBytes(data)
 
 // 整数与字节转换（大端序）
-bytes := common.Int16ToBytes(123)
-value := common.BytesToInt16(bytes)
+bytes := sinbyte.Int16ToBytes(123)
+value := sinbyte.BytesToInt16(bytes)
 
-bytes = common.Int32ToBytes(123456)
-value = common.BytesToInt32(bytes)
+bytes = sinbyte.Int32ToBytes(123456)
+value = sinbyte.BytesToInt32(bytes)
 
-bytes = common.Int64ToBytes(123456789)
-value = common.BytesToInt64(bytes)
+bytes = sinbyte.Int64ToBytes(123456789)
+value = sinbyte.BytesToInt64(bytes)
 
 // 浮点数与字节转换（IEEE 754）
-bytes = common.Float32ToBytes(3.14)
-value = common.BytesToFloat32(bytes)
+bytes = sinbyte.Float32ToBytes(3.14)
+value = sinbyte.BytesToFloat32(bytes)
 
-bytes = common.Float64ToBytes(3.14159)
-value = common.BytesToFloat64(bytes)
+bytes = sinbyte.Float64ToBytes(3.14159)
+value = sinbyte.BytesToFloat64(bytes)
 
 // 十六进制编码
-hexStr := common.BytesToHex([]byte{0x01, 0x02}) // "0102"
-data, err := common.HexToBytes("0102")
-data := common.MustHexToBytes("0102") // 失败会panic
+hexStr := sinbyte.BytesToHex([]byte{0x01, 0x02}) // "0102"
+data, err := sinbyte.HexToBytes("0102")
+data = sinbyte.MustHexToBytes("0102") // 失败会panic
 
 // 字节分割和拼接
-chunks := common.SplitBytes([]byte{1,2,3,4,5}, 2) // [][]byte{{1,2},{3,4},{5}}
-result := common.ConcatBytes([]byte{1}, []byte{2,3}) // []byte{1,2,3}
+chunks := sinbyte.SplitBytes([]byte{1, 2, 3, 4, 5}, 2)      // [][]byte{{1,2},{3,4},{5}}
+result := sinbyte.ConcatBytes([]byte{1}, []byte{2, 3})       // []byte{1,2,3}
 
 // 字节查找和统计
-idx := common.IndexByte([]byte{1,2,3}, 2)     // 1
-lastIdx := common.LastIndexByte([]byte{1,2,3,2}, 2) // 3
-count := common.CountBytes([]byte{1,2,2,2}, 2)  // 3
+idx := sinbyte.IndexByte([]byte{1, 2, 3}, 2)          // 1
+lastIdx := sinbyte.LastIndexByte([]byte{1, 2, 3, 2}, 2) // 3
+count := sinbyte.CountBytes([]byte{1, 2, 2, 2}, 2)      // 3
 
 // 字节填充和修剪
-padded := common.PadLeft([]byte{1,2}, 4, 0x00)   // []byte{0x00, 0x00, 1, 2}
-padded = common.PadRight([]byte{1,2}, 4, 0x00)  // []byte{1, 2, 0x00, 0x00}
-trimmed := common.TrimLeft([]byte{0, 0, 1, 2}, 0)  // []byte{1, 2}
-trimmed = common.TrimRight([]byte{1, 2, 0, 0}, 0) // []byte{1, 2}
-trimmed = common.Trim([]byte{0, 1, 2, 0}, 0)       // []byte{1, 2}
+padded := sinbyte.PadLeft([]byte{1, 2}, 4, 0x00)     // []byte{0x00, 0x00, 1, 2}
+padded = sinbyte.PadRight([]byte{1, 2}, 4, 0x00)     // []byte{1, 2, 0x00, 0x00}
+trimmed := sinbyte.TrimLeft([]byte{0, 0, 1, 2}, 0)   // []byte{1, 2}
+trimmed = sinbyte.TrimRight([]byte{1, 2, 0, 0}, 0)   // []byte{1, 2}
+trimmed = sinbyte.Trim([]byte{0, 1, 2, 0}, 0)        // []byte{1, 2}
 ```
 
 ### 数字处理
 
 ```go
-import "sin/common"
+import "github.com/898601566/sinCommon/num"
 
-// 数字精度控制
-rounded := common.RoundFloat(3.14159, 2)  // 3.14
-accumulated := common.Accumulate(0.1, 0.2) // 0.3 (避免浮点误差)
+// 精度控制
+rounded := num.RoundFloat(123.4567, 2)  // 123.46
 
-// 数字格式化
-formatted := common.FormatNumber(1000000) // "1,000,000"
+// 价格格式化（按价格量级自适应小数位数）
+priceStr := num.ToPriceS(123.456)  // "123.5"
+priceStr = num.ToPriceS(1234.567)  // "1235"
 
-// 数字转中文
-chinese := common.NumberToChinese(123) // "一百二十三"
+// 百分比转换
+percent := num.ToPercent(0.1234, 2)       // "12.34%"
+val, err := num.FromPercent("12.34%")     // 0.1234
 
-// 数字判断
-isPositive := common.IsPositive(10)      // true
-isNegative := common.IsNegative(-10)     // true
-isZero := common.IsZero(0)              // true
+// 数值计算
+total := num.Accumulate(5)                          // 1+2+3+4+5 = 15
+avg := num.Avg([]float64{1, 2, 3, 4, 5})           // 3
+sum := num.Sum([]float64{1, 2, 3, 4, 5})           // 15
+avgV, err := num.AvgSlice(1.5, 2.5, 3.5)           // 2.5（可变参数版本）
 
-// 数字转换
-parseInt := common.MustParseInt("123")
-parseFloat := common.MustParseFloat("3.14")
+// 绝对值与范围控制
+absVal := num.Abs(-10)             // 10
+absFloat := num.AbsFloat(-3.14)    // 3.14
+inRange := num.InRange(5, 1, 10)   // true
+clamped := num.Clamp(15, 1, 10)    // 10
+```
+
+### 时间处理
+
+```go
+import "github.com/898601566/sinCommon/sintime"
+
+// 当前时间
+date := sintime.CurrentDate()     // "2026-08-28"
+dateTime := sintime.CurrentDateTime()
+onlyTime := sintime.CurrentTime()
+
+// 格式化
+date = sintime.FormatDate(t)
+dateTime = sintime.FormatDateTime(t)
+
+// 日期计算
+tomorrow := sintime.AddDays(t, 1)
+nextHour := sintime.AddHours(t, 1)
+same := sintime.IsSameDay(t1, t2)
+today := sintime.IsToday(t)
+days := sintime.DaysBetween(t1, t2)
+
+// 周期 key（配合 dedup 使用）
+periodKey := sintime.CurrentPeriodKey()
 ```
 
 ### 切片操作
 
 ```go
-import "sin/common"
+import "github.com/898601566/sinCommon/slice"
 
 // 切片查找
-idx, found := common.Find([]int{1,2,3}, 2) // idx=1, found=true
-exists := common.Exist([]int{1,2,3}, 2)     // true
-contains := common.Contains([]int{1,2,3}, 2) // true
+idx, found := slice.Find([]int{1, 2, 3}, 2) // idx=1, found=true
+exists := slice.Exist([]int{1, 2, 3}, 2)    // true
+contains := slice.Contains([]int{1, 2, 3}, 2) // true
 
-// 切片反转
-reversed := common.Reverse([]int{1,2,3}) // []int{3,2,1}
+// 切片反转（原地修改，无返回值）
+nums := []int{1, 2, 3}
+slice.Reverse(nums) // nums 变为 []int{3,2,1}
 
 // 切片去重
-unique := common.Unique([]int{1,2,2,3}) // []int{1,2,3}
+unique := slice.Unique([]int{1, 2, 2, 3}) // []int{1,2,3}
 
 // 切片删除
-removed := common.Remove([]int{1,2,3}, 1) // []int{2,3}
-removedAll := common.RemoveAll([]int{1,2,1,3}, 1) // []int{2,3}
+removed := slice.Remove([]int{1, 2, 3}, 1)          // 删除索引1的元素，[]int{1,3}
+removedAll := slice.RemoveAll([]int{1, 2, 1, 3}, 1) // 删除所有值为1的元素，[]int{2,3}
 
 // 切片过滤
-filtered := common.Filter([]int{1,2,3,4}, func(v int) bool {
+filtered := slice.Filter([]int{1, 2, 3, 4}, func(v int) bool {
     return v%2 == 0
 }) // []int{2,4}
 
 // 切片转换
-mapped := common.Map([]int{1,2,3}, func(v int) any {
-    return v * 2
-}) // []any{2,4,6}
+mapped := slice.Map([]int{1, 2, 3}, func(v int) string {
+    return fmt.Sprintf("num-%d", v)
+}) // []string{"num-1","num-2","num-3"}
 
 // 切片归约
-sum := common.Reduce([]int{1,2,3}, 0, func(acc, v int) int {
+sum := slice.Reduce([]int{1, 2, 3}, 0, func(acc, v int) int {
     return acc + v
 }) // 6
 
+// 切片合并
+merged := slice.Merge([]int{1, 2}, []int{3, 4}) // []int{1,2,3,4}
+
 // 切片统计
-count := common.Count([]int{1,2,2,3}, 2) // 2
-maxVal := common.Max([]int{1,2,3})       // 3
-minVal := common.Min([]int{1,2,3})       // 1
+count := slice.Count([]int{1, 2, 3, 4}, func(v int) bool {
+    return v > 2
+}) // 2（按条件计数）
+maxVal := slice.Max([]int{1, 2, 3}) // 3
+minVal := slice.Min([]int{1, 2, 3}) // 1
+sum2 := slice.Sum([]int{1, 2, 3})   // 6
 
 // 切片判断
-any := common.Any([]int{1,2,3}, func(v int) bool {
+anyMatch := slice.Any([]int{1, 2, 3}, func(v int) bool {
     return v > 2
 }) // true
-all := common.All([]int{1,2,3}, func(v int) bool {
+allMatch := slice.All([]int{1, 2, 3}, func(v int) bool {
     return v > 0
 }) // true
 
 // 切片分块
-chunks := common.Chunk([]int{1,2,3,4,5}, 2) // [][]int{{1,2},{3,4},{5}}
-
-// 切片求和
-total := common.Sum([]int{1,2,3}) // 6
+chunks := slice.Chunk([]int{1, 2, 3, 4, 5}, 2) // [][]int{{1,2},{3,4},{5}}
 ```
 
 ### 单飞模式（防止缓存击穿）
 
 ```go
-import "sin/common"
+import "github.com/898601566/sinCommon/singleFlight"
 
 var group singleFlight.CallGroup
 
@@ -368,7 +440,7 @@ result, err := group.Do("user:123", func() (any, error) {
 })
 
 // 带超时的调用
-result, err := group.DoWithTimeout("user:123", func() (any, error) {
+result, err = group.DoWithTimeout("user:123", func() (any, error) {
     return getUserFromDB(123)
 }, 5*time.Second)
 
@@ -385,8 +457,8 @@ case <-time.After(5 * time.Second):
 }
 
 // 查看状态
-size := group.Size()          // 当前正在进行的调用数量
-keys := group.Keys()          // 当前正在进行的所有key
+size := group.Size()  // 当前正在进行的调用数量
+keys := group.Keys()  // 当前正在进行的所有key
 
 // 强制删除key（谨慎使用）
 group.Forget("user:123")
@@ -398,24 +470,20 @@ group.Wait()
 ### 工具函数
 
 ```go
-import "sin/common"
+import "github.com/898601566/sinCommon/util"
 
 // 类型判断
-isNil := common.IsNil(nil)       // true
-isZero := common.IsZero(0)       // true
-typeName := common.GetType(123)  // "int"
-
-// 空值检查
-isEmpty := common.IsEmpty("")      // true
-isBlank := common.IsBlank("  ")    // true
+isNil := util.IsNil(nil)      // true
+isZero := util.IsZero(0)      // true
+typeName := util.GetType(123) // "int"
+equal := util.Equal(a, b)
 
 // 值拷贝
-copied := common.CopyValue(original)
+copied := util.CopyValue(original)
 
 // API 响应封装
-apiJson := common.NewApiJson(200, "success", data)
-apiJson := common.NewSuccessApiJson(data)
-apiJson := common.NewFailApiJson("error message")
+apiJson := util.NewSuccessApiJson(util.StringMapAny{"id": 123})
+failJson := util.NewFailApiJson("error message")
 
 // 使用 API JSON
 w.Header().Set("Content-Type", "application/json")
@@ -425,10 +493,10 @@ w.Write(apiJson.ToJson())
 ### 异步任务管理器
 
 ```go
-import "sin/common"
+import "github.com/898601566/sinCommon/async"
 
 // 创建管理器（最大 10 个并发）
-am := common.NewAsyncManager(10)
+am := async.NewAsyncManager(10)
 defer am.Shutdown(30 * time.Second)
 
 // 异步执行任务
@@ -457,7 +525,7 @@ fmt.Printf("总任务: %v, 活跃: %v, 完成: %v\n",
     stats["total_tasks"], stats["active_tasks"], stats["completed_tasks"])
 
 // 使用全局单例
-asyncMgr := common.GetGlobalAsyncManager()
+asyncMgr := async.GetGlobalAsyncManager()
 asyncMgr.Go(func() {
     // 使用全局管理器执行异步任务
 })
@@ -466,15 +534,14 @@ asyncMgr.Go(func() {
 ### 周期性去重管理器
 
 ```go
-import "sin/common"
+import "github.com/898601566/sinCommon/dedup"
 
 // 创建配置
-cfg := common.DefaultDedupConfig()
-cfg.RedisKeyPrefix = "myapp:dedup:"
-cfg.PeriodHours = 4  // 4小时周期
+cfg := dedup.DefaultConfig()
+cfg.PeriodHours = 4 // 4小时周期
 
 // 创建去重管理器
-dm, err := common.NewDedupManager(cfg)
+dm, err := dedup.NewDedupManager(cfg)
 if err != nil {
     log.Fatal(err)
 }
@@ -506,36 +573,32 @@ fmt.Printf("当前周期: %s, 存储模式: %s\n",
     stats["current_period"], stats["storage_mode"])
 
 // 计算周期 key
-periodKey := common.CalculatePeriodKey(time.Now(), 4)
-fmt.Printf("周期 key: %s\n", periodKey)  // "2024-01-15-08"
+periodKey := dedup.CalculatePeriodKey(time.Now(), 4)
+fmt.Printf("周期 key: %s\n", periodKey) // "2024-01-15-08"
 ```
 
 ### 事件总线
 
 ```go
-import "sin/common"
+import "github.com/898601566/sinCommon/events"
 
 // 创建事件总线
-bus := common.NewEventBus()
+bus := events.NewEventBus()
 
 // 订阅事件
-bus.Subscribe("data.fetched", func(e common.Event) {
+bus.Subscribe("data.fetched", func(e events.Event) {
     event := e.(*events.DataFetchedEvent)
     fmt.Printf("收到数据: %s\n", event.Symbol)
 })
 
 // 异步订阅
-bus.SubscribeAsync("signal.generated", func(e common.Event) {
+bus.SubscribeAsync("signal.generated", func(e events.Event) {
     sg := e.(*events.SignalGeneratedEvent)
     sendNotification(sg.Signal)
 })
 
-// 发布事件
-event := &events.DataFetchedEvent{
-    Symbol:   "BTCUSDT",
-    Interval: "1d",
-    Data:     candles,
-}
+// 发布事件（使用构造函数创建）
+event := events.NewDataFetchedEvent("BTCUSDT", "1d", "binance", candles, 100, 5*time.Second)
 bus.Publish(event)
 
 // 带超时的发布
@@ -552,16 +615,20 @@ fmt.Printf("订阅者数量: %d\n", count)
 ### 组合使用：异步任务 + 去重 + 事件
 
 ```go
-import "sin/common"
+import (
+    "github.com/898601566/sinCommon/async"
+    "github.com/898601566/sinCommon/dedup"
+    "github.com/898601566/sinCommon/events"
+)
 
 // 初始化组件
-bus := common.NewEventBus()
-asyncMgr := common.GetGlobalAsyncManager()
-cfg := common.DefaultDedupConfig()
-dm, _ := common.NewDedupManager(cfg)
+bus := events.NewEventBus()
+asyncMgr := async.GetGlobalAsyncManager()
+cfg := dedup.DefaultConfig()
+dm, _ := dedup.NewDedupManager(cfg)
 
 // 订阅信号生成事件
-bus.SubscribeAsync("signal.generated", func(e common.Event) {
+bus.SubscribeAsync("signal.generated", func(e events.Event) {
     sg := e.(*events.SignalGeneratedEvent)
 
     // 去重检查
@@ -580,12 +647,7 @@ asyncMgr.Go(func() {
     signal := analyzeMarketData()
 
     // 发布事件
-    bus.Publish(&events.SignalGeneratedEvent{
-        SignalType: "MACD",
-        Symbol:     "BTC",
-        Interval:   "1d",
-        Direction:  "up",
-    })
+    bus.Publish(events.NewSignalGeneratedEvent(signal, "BTC", "1d", "MACD", "up", 0.85))
 })
 ```
 
@@ -615,10 +677,20 @@ asyncMgr.Go(func() {
 | `Sha1Encode(str string)` | SHA1哈希字符串 | 字符串 | 哈希值 |
 | `Sha256Encode(str string)` | SHA256哈希字符串 | 字符串 | 哈希值 |
 | `Sha512Encode(str string)` | SHA512哈希字符串 | 字符串 | 哈希值 |
-| `AES128CBCEncrypt(text, key, iv []byte)` | AES加密 | 明文、密钥、IV | 密文, error |
-| `AES128CBCDecrypt(text string, key, iv []byte)` | AES解密 | 密文、密钥、IV | 明文, error |
-| `BytesToHex(data []byte)` | 字节转十六进制 | 字节数组 | 十六进制字符串 |
-| `HexToBytes(hexStr string)` | 十六进制转字节 | 十六进制字符串 | 字节数组, error |
+| `AES128CBCEncrypt(text, key, iv []byte)` | AES加密 | 明文、密钥、IV | 密文字符串, error |
+| `AES128CBCDecrypt(text string, key, iv []byte)` | AES解密 | 密文、密钥、IV | 明文字符串, error |
+
+### HTTP 相关
+
+| 函数 | 说明 | 参数 | 返回值 |
+|------|------|------|--------|
+| `Get(url string)` | GET 请求（连接池 + gzip 解压） | URL | 响应字节 |
+| `Post(url, data, contentType)` | POST 请求 | URL、请求体、内容类型 | 响应字节 |
+| `ProxyGet(url, header)` | 代理 GET 请求 | URL、请求头 | 响应字节 |
+| `RequestByClient(req, client)` | 自定义请求 | 请求对象、HTTP客户端 | 响应字节 |
+| `GetSharedClient()` | 获取共享连接池客户端 | - | `*http.Client` |
+| `GetSharedProxyClient()` | 获取共享代理客户端 | - | `*http.Client` |
+| `GetHTTPStats()` | 获取连接池统计 | - | `map[string]any` |
 
 ### 字符串相关
 
@@ -637,27 +709,42 @@ asyncMgr.Go(func() {
 
 | 函数 | 说明 | 参数 | 返回值 |
 |------|------|------|--------|
-| `ReverseBytes(data []byte)` | 反转字节数组 | 字节数组 | - |
+| `ReverseBytes(data []byte)` | 原地反转字节数组 | 字节数组 | - |
 | `CloneBytes(data []byte)` | 克隆字节数组 | 字节数组 | 新字节数组 |
 | `BytesEqual(a, b []byte)` | 比较字节数组 | 两个字节数组 | bool |
 | `Int32ToBytes(val int32)` | int32转字节 | int32值 | 4字节字节数组 |
 | `BytesToInt32(data []byte)` | 字节转int32 | 字节数组 | int32值 |
+| `BytesToHex(data []byte)` | 字节转十六进制 | 字节数组 | 十六进制字符串 |
+| `HexToBytes(hexStr string)` | 十六进制转字节 | 十六进制字符串 | 字节数组, error |
 | `SplitBytes(data []byte, chunkSize int)` | 分割字节数组 | 字节数组、块大小 | 字节切片 |
 | `ConcatBytes(data ...[]byte)` | 拼接字节数组 | 可变字节数组参数 | 拼接后字节数组 |
+
+### 数字相关
+
+| 函数 | 说明 | 参数 | 返回值 |
+|------|------|------|--------|
+| `RoundFloat(val float64, precision int)` | 四舍五入 | 数值、精度 | 四舍五入后数值 |
+| `ToPriceS(price float64)` | 价格格式化（自适应小数位） | 价格 | 格式化字符串 |
+| `ToPercent(val float64, precision int)` | 小数转百分比字符串 | 数值、精度 | 百分比字符串 |
+| `FromPercent(percentStr string)` | 百分比字符串转小数 | 百分比字符串 | 小数, error |
+| `Accumulate(num int)` | 1到num的累加和 | 整数 | 累加和 |
+| `Abs(x int)` / `AbsFloat(x float64)` | 绝对值 | 数值 | 绝对值 |
+| `Clamp(value, min, max)` | 限制数值范围 | 数值、最小、最大 | 限制后数值 |
 
 ### 切片相关
 
 | 函数 | 说明 | 参数 | 返回值 |
 |------|------|------|--------|
-| `Find(slice []T, target T)` | 查找元素索引 | 切片、目标 | 索引、是否找到 |
-| `Exist(slice []T, target T)` | 判断元素是否存在 | 切片、目标 | bool |
-| `Reverse(slice []T)` | 反转切片 | 切片 | 反转后切片 |
+| `Find(slice []T, val T)` | 查找元素索引 | 切片、目标 | 索引、是否找到 |
+| `Exist(slice []T, val T)` | 判断元素是否存在 | 切片、目标 | bool |
+| `Reverse(slice []T)` | 原地反转切片 | 切片 | - |
 | `Unique(slice []T)` | 去重 | 切片 | 去重后切片 |
 | `Filter(slice []T, fn func(T) bool)` | 过滤 | 切片、过滤函数 | 过滤后切片 |
-| `Map(slice []T, fn func(T) any)` | 转换 | 切片、转换函数 | 切片 |
-| `Sum(slice []int)` | 求和 | 整数切片 | 总和 |
-| `Max(slice []int)` | 最大值 | 整数切片 | 最大值 |
-| `Min(slice []int)` | 最小值 | 整数切片 | 最小值 |
+| `Map(slice []T, fn func(T) U)` | 转换 | 切片、转换函数 | 转换后切片 |
+| `Merge(slices ...[]T)` | 合并多个切片 | 可变切片参数 | 合并后切片 |
+| `Count(slice []T, fn func(T) bool)` | 按条件计数 | 切片、条件函数 | 数量 |
+| `Sum(slice []T)` | 求和 | 可比较切片 | 总和 |
+| `Max(slice []T)` / `Min(slice []T)` | 最大值/最小值 | 可比较切片 | 最值 |
 
 ### 单飞模式
 
@@ -670,17 +757,6 @@ asyncMgr.Go(func() {
 | `Keys()` | 当前所有key | - | key切片 |
 | `Forget(key string)` | 删除key | key | - |
 | `Wait()` | 等待所有完成 | - | - |
-
-### 数字相关
-
-| 函数 | 说明 | 参数 | 返回值 |
-|------|------|------|--------|
-| `RoundFloat(value float64, precision int)` | 四舍五入 | 数值、精度 | 四舍五入后数值 |
-| `FormatNumber(n int)` | 格式化数字 | 整数 | 格式化字符串 |
-| `NumberToChinese(n int)` | 数字转中文 | 整数 | 中文字符串 |
-| `IsPositive(n float64)` | 判断是否正数 | 数值 | bool |
-| `IsNegative(n float64)` | 判断是否负数 | 数值 | bool |
-| `IsZero(n float64)` | 判断是否为零 | 数值 | bool |
 
 ### 异步任务管理器相关
 
@@ -700,7 +776,7 @@ asyncMgr.Go(func() {
 
 | 函数/方法 | 说明 | 参数 | 返回值 |
 |----------|------|------|--------|
-| `DefaultDedupConfig()` | 获取默认配置 | - | `Config` |
+| `DefaultConfig()` | 获取默认配置 | - | `Config` |
 | `NewDedupManager(config)` | 创建去重管理器 | 配置对象 | `*DedupManager`, error |
 | `dm.IsContentOnce(content)` | 检查内容是否首次出现 | 内容标识 | bool |
 | `dm.HasContent(period, content)` | 检查内容是否存在 | 周期、内容 | bool |
@@ -725,107 +801,67 @@ asyncMgr.Go(func() {
 | `bus.PublishAsync(event)` | 异步发布事件 | 事件对象 | - |
 | `bus.PublishWithTimeout(event, timeout)` | 带超时发布 | 事件、超时 | bool |
 | `bus.GetSubscriberCount(eventType)` | 获取订阅者数量 | 事件类型 | int |
+| `bus.WaitAsync()` | 等待异步处理完成 | - | - |
 | `bus.Clear()` | 清空所有订阅 | - | - |
 
 ## 文件结构
 
 ```
-common/
-├── byte.go              # 字节数组处理
-│   ├── 字节基本操作（反转、比较、克隆）
-│   ├── 整数与字节转换（int16/32/64, uint16/32/64）
-│   ├── 浮点与字节转换（float32, float64）
-│   ├── 十六进制编码/解码
-│   ├── 字节分割和拼接
-│   ├── 字节查找和统计
-│   └── 字节填充和修剪
+sinCommon/
+├── sinbyte/                  # 字节数组处理、类型转换
+│   ├── byte.go            # 字节基本操作（反转、比较、克隆）
+│   ├── convert.go         # 整数/浮点数与字节转换
+│   ├── encode.go          # 十六进制编码/解码
+│   └── util.go            # 分割拼接、查找统计、填充修剪
 │
-├── crypto.go            # 加密和哈希
-│   ├── MD5 哈希函数（字符串、文件、字节数组）
-│   ├── SHA1 哈希函数（字符串、文件、字节数组）
-│   ├── SHA256/224 哈希函数
-│   ├── SHA512/384 哈希函数
-│   └── AES 128位 CBC模式加密解密
+├── crypto/                # 加密和哈希
+│   ├── crypto.go          # MD5/SHA 系列哈希
+│   ├── hash.go            # 通用哈希接口
+│   └── aes.go             # AES 128位 CBC 加密解密
 │
-├── http.go              # HTTP 客户端
-│   ├── GET/POST/PUT/DELETE 请求
-│   ├── 自定义请求
-│   └── 响应处理
+├── sinhttp/                  # HTTP 客户端
+│   ├── client.go          # GET/POST/代理请求
+│   └── pool.go            # 连接池管理
 │
-├── log.go               # 日志系统
-│   ├── 基于Uber Zap的高性能日志
-│   ├── 按小时自动轮转
-│   ├── 彩色控制台输出
-│   ├── 多路径日志管理
-│   ├── 异常恢复和调用栈追踪
-│   └── 自定义回调支持
+├── log/                   # 日志系统
+│   └── logger.go          # 基于 Zap 的高性能日志、按小时轮转
 │
-├── number.go            # 数字处理
-│   ├── 数字精度控制
-│   ├── 数字格式化
-│   ├── 数字转中文
-│   └── 数字判断
+├── num/                   # 数字处理
+│   └── number.go          # 精度控制、价格格式化、百分比
 │
-├── slice.go             # 切片操作
-│   ├── 查找和判断
-│   ├── 反转和去重
-│   ├── 增删操作
-│   ├── 过滤和转换
-│   └── 统计计算
+├── slice/                 # 切片操作（泛型）
+│   └── slice.go           # 增删改查、过滤转换、统计
 │
-├── string.go            # 字符串处理
-│   ├── 路径和URL处理
-│   ├── 分割和拼接
-│   ├── 长度和截取（支持中文）
-│   ├── 判断和比较
-│   ├── 大小写转换
-│   ├── 清理和替换
-│   └── 统计和反转
+├── str/                   # 字符串处理
+│   └── string.go          # 中文支持、命名转换、路径处理
 │
-├── utils.go             # 通用工具
-│   ├── 类型判断
-│   ├── 空值检查
-│   ├── 值拷贝
-│   └── API响应封装
+├── sintime/                  # 时间处理
+│   └── time.go            # 格式化、计算、周期 key
 │
-├── async/               # 异步任务管理器
-│   ├── async.go         # AsyncManager 核心实现
-│   │   ├── 信号量限制并发数
-│   │   ├── Context 超时控制
-│   │   ├── 任务统计（总数、活跃数、完成数）
-│   │   └── 优雅关闭机制
-│   └── async_test.go    # 单元测试
+├── util/                  # 通用工具函数
+│   └── utils.go           # 类型判断、空值检查、API 响应封装
 │
-├── dedup/               # 周期性去重管理器
-│   ├── config.go        # 配置管理
-│   │   ├── Config 结构体
-│   │   ├── 默认配置
-│   │   └── 配置验证
-│   ├── dedup.go         # DedupManager 核心实现
-│   │   ├── 三级存储策略（Redis/文件/内存）
-│   │   ├── 可配置周期（1/2/3/4/6/8/12/24 小时）
-│   │   ├── 并发安全（读写锁）
-│   │   ├── 异步持久化
-│   │   └── 自动清理过期数据
-│   └── dedup_test.go    # 单元测试
+├── async/                 # 异步任务管理器
+│   └── async.go           # 信号量限流、超时控制、优雅关闭
 │
-├── events/              # 事件总线
-│   ├── events.go        # EventBus 核心实现
-│   │   ├── 发布-订阅模式
-│   │   ├── 异步处理
-│   │   ├── 并发安全
-│   │   └── 8种预定义事件类型
-│   └── events_test.go   # 单元测试
+├── dedup/                 # 周期性去重管理器
+│   ├── config.go          # 配置管理（值语义，并发安全）
+│   └── dedup.go           # 三级存储（Redis/文件/内存）
 │
-├── output/              # 通知输出
-│   ├── dingding.go      # 钉钉通知
-│   ├── email.go         # 邮件通知
-│   ├── iyuu.go          # IYUU 通知
-│   └── serverJ.go       # Server酱通知
+├── events/                # 事件总线
+│   └── events.go          # 发布-订阅、异步处理、预定义事件类型
 │
-└── singleFlight/        # 单飞模式
-    ├── Call.go          # 调用结构体
-    └── CallGroup.go     # 调用组管理
+├── output/                # 通知输出
+│   ├── dingding.go        # 钉钉通知
+│   ├── email.go           # 邮件通知
+│   ├── iyuu.go            # IYUU 通知
+│   └── serverJ.go         # Server酱通知
+│
+├── singleflight/          # 单飞模式
+│   ├── Call.go            # 调用结构体
+│   └── CallGroup.go       # 调用组管理
+│
+└── README.md              # 项目说明
 ```
 
 ## 示例代码
@@ -837,26 +873,30 @@ package main
 
 import (
     "net/http"
-    "sin/common"
+
+    "github.com/898601566/sinCommon/log"
+    "github.com/898601566/sinCommon/str"
+    "github.com/898601566/sinCommon/util"
+    "github.com/898601566/sinCommon/singleFlight"
 )
 
 func main() {
     // 设置日志目录
-    common.SetLogDir("./logs")
+    log.SetLogDir("./logs")
 
     // 创建日志实例
-    logger := common.NewSinLog("webapp")
+    logger := log.NewSinLog("webapp")
 
     logger.InfoLog("启动 Web 服务")
 
     http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-        logger.Infof("收到请求: %s %s", r.Method, r.URL.Path)
+        logger.InfoLogf("收到请求: %s %s", r.Method, r.URL.Path)
         w.Write([]byte("Hello, World!"))
     })
 
-    http.HandleFunc("/api/user/:id", func(w http.ResponseWriter, r *http.Request) {
-        id := common.GetSplitLast(r.URL.Path, "/")
-        logger.Infof("查询用户: %s", id)
+    http.HandleFunc("/api/user/", func(w http.ResponseWriter, r *http.Request) {
+        id := str.GetSplitLast(r.URL.Path, "/")
+        logger.InfoLogf("查询用户: %s", id)
 
         // 使用单飞模式防止缓存击穿
         var group singleFlight.CallGroup
@@ -872,7 +912,7 @@ func main() {
         }
 
         data := result.(map[string]string)
-        apiJson := common.NewSuccessApiJson(data)
+        apiJson := util.NewSuccessApiJson(util.StringMapAny{"id": data["id"], "name": data["name"]})
         w.Header().Set("Content-Type", "application/json")
         w.Write(apiJson.ToJson())
     })
@@ -889,12 +929,14 @@ package main
 import (
     "sync"
     "time"
-    "sin/common"
+
+    "github.com/898601566/sinCommon/log"
+    "github.com/898601566/sinCommon/singleFlight"
 )
 
 var (
-    group  singleFlight.CallGroup
-    cache  = make(map[string]string)
+    group   singleFlight.CallGroup
+    cache   = make(map[string]string)
     cacheMu sync.RWMutex
 )
 
@@ -936,10 +978,10 @@ func main() {
             defer wg.Done()
             data, err := getUserData("user-123")
             if err != nil {
-                common.ErrorLogf("Error: %v", err)
+                log.ErrorLogf("Error: %v", err)
                 return
             }
-            common.InfoLogf("Got data: %s", data)
+            log.InfoLogf("Got data: %s", data)
         }()
     }
     wg.Wait()
@@ -953,34 +995,35 @@ package main
 
 import (
     "fmt"
-    "sin/common"
+
+    "github.com/898601566/sinCommon/sinbyte"
 )
 
 func main() {
     // 整数转字节
     num := int32(123456)
-    bytes := common.Int32ToBytes(num)
+    bytes := sinbyte.Int32ToBytes(num)
     fmt.Printf("整数转字节: %d -> %v\n", num, bytes)
 
     // 字节转整数
-    restored := common.BytesToInt32(bytes)
+    restored := sinbyte.BytesToInt32(bytes)
     fmt.Printf("字节转整数: %v -> %d\n", bytes, restored)
 
     // 浮点数转字节
     f := float32(3.14159)
-    bytes = common.Float32ToBytes(f)
+    bytes = sinbyte.Float32ToBytes(f)
     fmt.Printf("浮点数转字节: %f -> %v\n", f, bytes)
 
     // 字节转浮点数
-    restoredF := common.BytesToFloat32(bytes)
+    restoredF := sinbyte.BytesToFloat32(bytes)
     fmt.Printf("字节转浮点数: %v -> %f\n", bytes, restoredF)
 
     // 十六进制编码
-    hexStr := common.BytesToHex([]byte{0x01, 0x02, 0xFF})
+    hexStr := sinbyte.BytesToHex([]byte{0x01, 0x02, 0xFF})
     fmt.Printf("字节转十六进制: %v -> %s\n", []byte{0x01, 0x02, 0xFF}, hexStr)
 
     // 十六进制解码
-    data, _ := common.HexToBytes("0102FF")
+    data, _ := sinbyte.HexToBytes("0102FF")
     fmt.Printf("十六进制转字节: %s -> %v\n", "0102FF", data)
 }
 ```
@@ -1008,7 +1051,7 @@ func main() {
 2. **加密密钥**: 生产环境应使用安全的密钥管理方案，不应硬编码
 3. **单飞模式**: 适用于热点数据的缓存击穿场景，不适用于所有并发
 4. **HTTP客户端**: 注意设置超时时间，避免长时间阻塞
-5. **切片操作**: 泛型函数会引入类型断言开销
+5. **重名包**: `http`、`byte`、`time` 已加 `sin` 前缀（`sinhttp`、`sinbyte`、`sintime`），与标准库不冲突，直接导入
 6. **字节序**: 所有转换使用大端序，与其他系统集成时需注意字节序匹配
 7. **浮点精度**: 浮点数转换使用 IEEE 754 格式，注意精度问题
 
@@ -1024,7 +1067,7 @@ func main() {
 - 配置管理库
 - 支持多种配置格式（JSON, YAML, TOML 等）
 - 支持环境变量和命令行参数
-- 用于日志目录配置
+- 用于通知输出配置
 
 ## 代码注释规范
 
@@ -1059,28 +1102,9 @@ func NewSinLog(path string) *SinLog { ... }
 3. **保持关键注释**：保留复杂算法和关键逻辑的注释
 4. **使用分段注释**：用 `// ====================` 分隔代码区域
 
-### 分段注释规范
-
-```go
-// ==================== 核心方法 ====================
-
-// Do 执行回调函数
-// ...
-
-// ==================== 辅助类型和方法 ====================
-
-// Result 表示 DoChan 的返回结果
-// ...
-
-// ==================== 全局公开函数 ====================
-
-// Print 输出信息到控制台
-// ...
-```
-
 ## 代码贡献
 
-欢迎为 sin/common 项目贡献代码！在提交 PR 之前，请确保遵循以下规范：
+欢迎为 sinCommon 项目贡献代码！在提交 PR 之前，请确保遵循以下规范：
 
 ### 开发流程
 
@@ -1119,30 +1143,24 @@ Type 类型：
 - `test`: 测试相关
 - `chore`: 构建/工具链相关
 
-示例：
-
-```
-feat: 添加周期性去重管理器
-
-- 支持可配置周期（1/2/3/4/6/8/12/24 小时）
-- 三级存储策略（Redis/文件/内存）
-- 并发安全（读写锁保护）
-
-Closes #123
-```
-
 ## 许可
 
 MIT License
 
 ## 更新日志
 
-### v3.0 (最新)
+### v3.1 (最新)
+- ✅ **重名包加 sin 前缀**：`http` → `sinhttp`、`byte` → `sinbyte`、`time` → `sintime`，彻底消除与标准库/内置类型的冲突，无需别名导入
+- ✅ **统一包层级**：`pkg/` 下的 9 个子包全部移至模块根目录（如 `pkg/log` → `log`），与 `async`/`dedup` 等模块平级，导入路径更短
+- ✅ **发布到 GitHub**：模块路径变更为 `github.com/898601566/sinCommon`，支持 `go get` 引入
+- ✅ **文档重构**：全部示例改为真实的子包导入路径，修正与代码不符的 API 说明
+- ✅ **重名包提示**：`http`、`byte`、`time` 子包提供别名导入示例
+
+### v3.0
 - ✅ **并发安全改造**：pkg/log 和 dedup/config 完成并发安全优化
 - ✅ **锁分离设计**：避免死锁，提高并发性能
 - ✅ **原子操作**：使用 atomic.Value 保护简单状态
 - ✅ **值语义配置**：配置对象不可变，天然并发安全
-- ✅ **文档更新**：补充并发安全使用说明
 
 ### v1.1.0
 - ✅ 新增异步任务管理器（async/）
@@ -1161,8 +1179,7 @@ MIT License
   - 发布-订阅模式
   - 异步处理支持
   - 并发安全
-  - 8种预定义事件类型
-- ✅ 完善 README.md 文档
+  - 预定义事件类型
 
 ### v1.0.0
 - ✅ 完善日志系统，支持按小时轮转和彩色输出

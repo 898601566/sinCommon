@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	http "github.com/898601566/sinCommon/pkg/http"
-	log "github.com/898601566/sinCommon/pkg/log"
+	"github.com/898601566/sinCommon/sinhttp"
+	log "github.com/898601566/sinCommon/log"
 
 	"github.com/spf13/viper"
 )
@@ -125,7 +125,7 @@ func getServerJURL(config *ServerJConfig) string {
 // sendServerJRequest 发送 Server酱请求
 func sendServerJRequest(url string, data map[string]string) (*ServerJResponse, error) {
 	// 发送 HTTP POST 请求
-	respBytes := http.Post(url, data, "application/json")
+	respBytes := sinhttp.Post(url, data, "application/json")
 
 	// 解析响应
 	var resp ServerJResponse

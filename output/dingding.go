@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	http "github.com/898601566/sinCommon/pkg/http"
-	log "github.com/898601566/sinCommon/pkg/log"
+	"github.com/898601566/sinCommon/sinhttp"
+	log "github.com/898601566/sinCommon/log"
 
 	"github.com/spf13/viper"
 )
@@ -397,11 +397,11 @@ func getDingDingURL(config *DingDingConfig) string {
 
 // sendDingDingRequest 发送钉钉请求
 func sendDingDingRequest(url string, data map[string]any) (*DingDingResponse, error) {
-	// 注意：不要在这里序列化，http.Post 会自动序列化
-	// 直接传递 map，让 http.Post 统一处理序列化
+	// 注意：不要在这里序列化，sinhttp.Post 会自动序列化
+	// 直接传递 map，让 sinhttp.Post 统一处理序列化
 
-	// 发送 HTTP POST 请求（http.Post 会自动进行 json.Marshal）
-	respBytes := http.Post(url, data, "application/json")
+	// 发送 HTTP POST 请求（sinhttp.Post 会自动进行 json.Marshal）
+	respBytes := sinhttp.Post(url, data, "application/json")
 
 	// 检查响应是否为空（HTTP 请求失败）
 	if len(respBytes) == 0 {

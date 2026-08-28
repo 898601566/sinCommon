@@ -1,14 +1,16 @@
 # CLAUDE.md
 
-此文件提供 Claude Code (claude.ai/code) 在处理 `sin/common` 模块代码时的指导。
+此文件提供 Claude Code (claude.ai/code) 在处理 `sinCommon` 模块代码时的指导。
 
 ## 项目概述
 
-`sin/common` 是 Sin 框架的**通用工具库**，提供各模块通用的工具函数和基础组件。这是一个经过生产环境验证的高质量 Go 工具库，专注于性能、易用性和可复用性。
+`sinCommon` 是 Sin 框架的**通用工具库**，提供各模块通用的工具函数和基础组件。这是一个经过生产环境验证的高质量 Go 工具库，专注于性能、易用性和可复用性。
+
+**模块发布信息**：模块路径为 `github.com/898601566/sinCommon`（仓库：https://github.com/898601566/sinCommon ），外部项目通过 `go get github.com/898601566/sinCommon` 引入。源码中所有内部导入必须使用完整模块路径（如 `github.com/898601566/sinCommon/log`）。注意 `http`、`byte`、`time` 与标准库重名的包已加 `sin` 前缀（`sinhttp`、`sinbyte`、`sintime`），无需别名导入。
 
 ### 核心特性
 
-- **模块化设计**: 代码组织在 `pkg/` 子目录和独立模块中
+- **模块化设计**: 代码按功能组织为平级子包（`log`、`str`、`dedup` 等），无额外目录层级
 - **高性能**: 基于Uber Zap的日志系统、HTTP连接池、零字节拷贝
 - **中文友好**: 字符串组件完整支持中文处理
 - **生产就绪**: 所有组件都经过实际项目验证
@@ -16,28 +18,22 @@
 ## 目录结构
 
 ```
-common/
-├── pkg/                   # 核心子包
-│   ├── byte/              # 字节数组处理、类型转换
-│   ├── crypto/            # 哈希、AES加密
-│   ├── http/              # HTTP客户端、连接池
-│   ├── log/               # 高性能日志系统（基于Zap）
-│   ├── num/               # 数字处理、价格格式化
-│   ├── slice/             # 泛型切片操作
-│   ├── str/               # 字符串处理（中文支持）
-│   ├── time/              # 时间格式化、计算
-│   └── util/              # 通用工具函数
+sinCommon/
+├── sinbyte/               # 字节数组处理、类型转换
+├── crypto/                # 哈希、AES加密
+├── sinhttp/               # HTTP客户端、连接池
+├── log/                   # 高性能日志系统（基于Zap）
+├── num/                   # 数字处理、价格格式化
+├── slice/                 # 泛型切片操作
+├── str/                   # 字符串处理（中文支持）
+├── sintime/               # 时间格式化、计算
+├── util/                  # 通用工具函数
 │
 ├── async/                 # 异步任务管理器
 ├── dedup/                 # 周期性去重管理器
 ├── events/                # 事件总线（发布-订阅）
 ├── output/                # 通知输出（钉钉、邮件等）
-├── singleFlight/          # 单飞模式（防缓存击穿）
-│
-├── docs/                  # 文档目录
-│   ├── README.md          # 组件概览
-│   ├── examples/          # 使用示例
-│   └── pkg_*.md          # 各子包详细文档
+├── singleflight/          # 单飞模式（防缓存击穿）
 │
 └── README.md              # 项目说明
 ```
@@ -45,14 +41,14 @@ common/
 ## Go 版本要求
 
 - **Go 版本**: Go 1.24.6
-- `pkg/slice` 使用泛型，需要 Go 1.18+
+- `slice` 使用泛型，需要 Go 1.18+
 - 其他组件兼容 Go 1.13+
 
 ## 常用命令
 
 ### 构建
 ```bash
-cd sin/common
+cd sinCommon
 go build ./...
 ```
 
@@ -62,7 +58,7 @@ go build ./...
 go test -v ./...
 
 # 运行特定包的测试
-go test -v ./pkg/byte/...
+go test -v ./sinbyte/...
 go test -v ./async/...
 
 # 查看测试覆盖率
@@ -81,15 +77,15 @@ go mod verify
 
 | 子包 | 职责 | 主要功能 |
 |------|------|----------|
-| `pkg/byte` | 字节操作 | 类型转换、编码解码、分割拼接 |
-| `pkg/crypto` | 加密哈希 | MD5/SHA系列、AES加密 |
-| `pkg/http` | HTTP客户端 | GET/POST、连接池、代理 |
-| `pkg/log` | 日志系统 | Zap封装、按小时轮转、彩色输出 |
-| `pkg/num` | 数字处理 | 精度控制、价格格式化、百分比 |
-| `pkg/slice` | 切片操作 | 泛型增删改查、过滤转换 |
-| `pkg/str` | 字符串处理 | 中文支持、命名转换、路径处理 |
-| `pkg/time` | 时间处理 | 格式化、计算、周期处理 |
-| `pkg/util` | 工具函数 | 类型判断、空值检查、API封装 |
+| `sinbyte` | 字节操作 | 类型转换、编码解码、分割拼接 |
+| `crypto` | 加密哈希 | MD5/SHA系列、AES加密 |
+| `sinhttp` | HTTP客户端 | GET/POST、连接池、代理 |
+| `log` | 日志系统 | Zap封装、按小时轮转、彩色输出 |
+| `num` | 数字处理 | 精度控制、价格格式化、百分比 |
+| `slice` | 切片操作 | 泛型增删改查、过滤转换 |
+| `str` | 字符串处理 | 中文支持、命名转换、路径处理 |
+| `sintime` | 时间处理 | 格式化、计算、周期处理 |
+| `util` | 工具函数 | 类型判断、空值检查、API封装 |
 
 ### 独立模块
 
@@ -108,7 +104,7 @@ go mod verify
 **基于 Uber Zap 的高性能日志**，支持按小时轮转和多路径管理。
 
 ```go
-import "github.com/898601566/sinCommon/pkg/log"
+import "github.com/898601566/sinCommon/log"
 
 // 使用默认日志
 log.InfoLog("启动服务")
@@ -199,7 +195,7 @@ bus.Publish(&events.DataFetchedEvent{...})
 
 ## 并发安全改进 (v3.0)
 
-### pkg/log 并发安全优化
+### log 并发安全优化
 
 **日志系统已完成并发安全改造**，重点改进：
 
@@ -242,8 +238,8 @@ bus.Publish(&events.DataFetchedEvent{...})
 ### 添加新功能
 
 1. **选择合适的位置**：
-   - 通用工具 → `pkg/util/`
-   - 数据处理 → `pkg/byte/`, `pkg/str/`, `pkg/num/`
+   - 通用工具 → `util/`
+   - 数据处理 → `byte/`, `str/`, `num/`
    - 独立功能 → 新建顶级目录（如 `async/`）
 
 2. **遵循现有模式**：
@@ -336,7 +332,7 @@ func NewAsyncManager(maxGoroutineNum int) *AsyncManager { ... }
 
 ### 性能考虑
 
-- **HTTP请求**：使用连接池 `pkg/http/pool.go`
+- **HTTP请求**：使用连接池 `http/pool.go`
 - **日志**：Zap 是零分配的高性能日志
 - **字节操作**：使用预分配容量，避免多次内存分配
 - **切片操作**：使用泛型避免类型断言开销
@@ -434,5 +430,3 @@ go mod tidy
 ## 相关资源
 
 - [README.md](./README.md) - 项目说明和使用指南
-- [docs/README.md](./docs/README.md) - 组件概览文档
-- [pkg/](./pkg/) - 各子包详细文档

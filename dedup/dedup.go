@@ -80,6 +80,9 @@ func (c *RedisIntCmd) Err() error {
 }
 
 // DedupManager 去重管理器
+// 按可配置周期（PeriodHours，须为 24 的因数）对内容判重，同一周期内重复内容只处理一次
+// 存储策略为三级回退：Redis（跨进程共享）-> 文件缓存（进程重启恢复）-> 纯内存；
+// 所有公共方法并发安全
 type DedupManager struct {
 	// 配置
 	config Config

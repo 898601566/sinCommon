@@ -20,15 +20,16 @@ type CallGroup struct {
 
 // ==================== 核心方法 ====================
 
-// Do 执行回调函数，确保同一 key 在同一时间只有一个调用在执行
-func (group *CallGroup) Do(key string, callback Callback) (any, error) {
-	// 记录调用开始时间
-	startTime := time.Now()
+// trackCall 包装回调，实现调用生命周期跟踪
+// 流程：入口记录 in-flight 调用 -> 回调完成后发布完整调用信息 -> 调用方在结果就绪后移除记录
+// 返回：适配后的回调，以及调用结束后的清理函数
+func (group *CallGroup) trackCall(key string, startTime time.Time, callback Callback) (func() (any, error), func()) {
+	// 记录 in-flight 调用（endTime 零值表示进行中）
+	group.calls.Store(key, &Call{startTime: startTime})
 
-	// 创建适配器包装回调
 	adapter := func() (any, error) {
 		res, err := callback()
-		// 存储调用信息
+		// 发布完整调用信息（新对象，发布后不再修改，避免数据竞争）
 		group.calls.Store(key, &Call{
 			startTime: startTime,
 			endTime:   time.Now(),
@@ -38,54 +39,36 @@ func (group *CallGroup) Do(key string, callback Callback) (any, error) {
 		return res, err
 	}
 
+	return adapter, func() { group.calls.Delete(key) }
+}
+
+// Do 执行回调函数，确保同一 key 在同一时间只有一个调用在执行
+func (group *CallGroup) Do(key string, callback Callback) (any, error) {
+	adapter, done := group.trackCall(key, time.Now(), callback)
+
 	// 调用底层 singleFlight，忽略 shared 值（保持向后兼容）
 	// 标准库返回顺序: (v any, err error, shared bool)
 	result, err, _ := group.group.Do(key, adapter)
+	done()
 
 	return result, err
 }
 
 // DoEx 执行回调函数，返回是否共享了结果（扩展版本）
 func (group *CallGroup) DoEx(key string, callback Callback) (any, error, bool) {
-	// 记录调用开始时间
-	startTime := time.Now()
-
-	// 创建适配器包装回调
-	adapter := func() (any, error) {
-		res, err := callback()
-		// 存储调用信息
-		group.calls.Store(key, &Call{
-			startTime: startTime,
-			endTime:   time.Now(),
-			res:       res,
-			err:       err,
-		})
-		return res, err
-	}
+	adapter, done := group.trackCall(key, time.Now(), callback)
 
 	// 调用底层 singleFlight，返回 shared 值
 	// 标准库返回顺序: (v any, err error, shared bool)
 	result, err, shared := group.group.Do(key, adapter)
+	done()
 
 	return result, err, shared
 }
 
 // DoChan 与 Do 类似，但通过 channel 返回结果
 func (group *CallGroup) DoChan(key string, callback Callback) <-chan Result {
-	startTime := time.Now()
-
-	// 创建适配器包装回调
-	adapter := func() (any, error) {
-		res, err := callback()
-		// 存储调用信息
-		group.calls.Store(key, &Call{
-			startTime: startTime,
-			endTime:   time.Now(),
-			res:       res,
-			err:       err,
-		})
-		return res, err
-	}
+	adapter, done := group.trackCall(key, time.Now(), callback)
 
 	// 调用底层 DoChan
 	resultCh := group.group.DoChan(key, adapter)
@@ -101,6 +84,7 @@ func (group *CallGroup) DoChan(key string, callback Callback) <-chan Result {
 			Shared: result.Shared,
 		}
 		close(ch)
+		done() // 结果就绪后移除 in-flight 记录
 	}()
 
 	return ch
@@ -141,7 +125,8 @@ func (group *CallGroup) Keys() []string {
 	return keys
 }
 
-// GetCall 获取指定 key 的调用信息
+// GetCall 获取指定 key 正在进行的调用信息
+// 注意：调用完成后记录会被移除，此时返回 nil
 func (group *CallGroup) GetCall(key string) *Call {
 	value, ok := group.calls.Load(key)
 	if !ok {
@@ -158,21 +143,7 @@ func (group *CallGroup) DoWithTimeout(key string, callback Callback, timeout tim
 	}
 
 	resultCh := make(chan result, 1)
-
-	startTime := time.Now()
-
-	// 创建适配器包装回调
-	adapter := func() (any, error) {
-		res, err := callback()
-		// 存储调用信息
-		group.calls.Store(key, &Call{
-			startTime: startTime,
-			endTime:   time.Now(),
-			res:       res,
-			err:       err,
-		})
-		return res, err
-	}
+	adapter, done := group.trackCall(key, time.Now(), callback)
 
 	go func() {
 		// 标准库返回顺序: (v any, err error, shared bool)
@@ -181,12 +152,14 @@ func (group *CallGroup) DoWithTimeout(key string, callback Callback, timeout tim
 			val: val,
 			err: err,
 		}
+		done() // 本调用结束，移除 in-flight 记录
 	}()
 
 	select {
 	case res := <-resultCh:
 		return res.val, res.err
 	case <-time.After(timeout):
+		done() // 超时放弃等待，同样移除本调用者的记录（回调可能仍在执行）
 		return nil, fmt.Errorf("singleFlight 调用超时: key=%s, timeout=%v", key, timeout)
 	}
 }
@@ -200,21 +173,7 @@ func (group *CallGroup) DoWithTimeoutEx(key string, callback Callback, timeout t
 	}
 
 	resultCh := make(chan result, 1)
-
-	startTime := time.Now()
-
-	// 创建适配器包装回调
-	adapter := func() (any, error) {
-		res, err := callback()
-		// 存储调用信息
-		group.calls.Store(key, &Call{
-			startTime: startTime,
-			endTime:   time.Now(),
-			res:       res,
-			err:       err,
-		})
-		return res, err
-	}
+	adapter, done := group.trackCall(key, time.Now(), callback)
 
 	go func() {
 		// 标准库返回顺序: (v any, err error, shared bool)
@@ -224,12 +183,14 @@ func (group *CallGroup) DoWithTimeoutEx(key string, callback Callback, timeout t
 			err:    err,
 			shared: shared,
 		}
+		done() // 本调用结束，移除 in-flight 记录
 	}()
 
 	select {
 	case res := <-resultCh:
 		return res.val, res.err, res.shared
 	case <-time.After(timeout):
+		done() // 超时放弃等待，同样移除本调用者的记录（回调可能仍在执行）
 		return nil, fmt.Errorf("singleFlight 调用超时: key=%s, timeout=%v", key, timeout), false
 	}
 }

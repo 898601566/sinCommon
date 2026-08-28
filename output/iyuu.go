@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	http "github.com/898601566/sinCommon/pkg/http"
-	log "github.com/898601566/sinCommon/pkg/log"
+	"github.com/898601566/sinCommon/sinhttp"
+	log "github.com/898601566/sinCommon/log"
 
 	"github.com/spf13/viper"
 )
@@ -111,21 +111,24 @@ func validateIyuuParams(title, content string) error {
 
 // getIyuuURL 获取 Iyuu API URL
 func getIyuuURL(config *IyuuConfig) string {
-	// 优先使用配置中的 URL
-	if config.URL != "" && config.Key != "" {
-		return config.URL + config.Key + ".send"
+	// 逐字段回退：优先使用显式配置，缺失的字段从 viper 读取
+	url := config.URL
+	if url == "" {
+		url = viper.GetString("iyuu.url")
 	}
 
-	// 从配置文件读取
-	url := viper.GetString("iyuu.url")
-	key := viper.GetString("iyuu.key")
+	key := config.Key
+	if key == "" {
+		key = viper.GetString("iyuu.key")
+	}
+
 	return url + key + ".send"
 }
 
 // sendIyuuRequest 发送 Iyuu 请求
 func sendIyuuRequest(url string, data map[string]string) (*IyuuResponse, error) {
 	// 发送 HTTP POST 请求
-	respBytes := http.Post(url, data, "application/json")
+	respBytes := sinhttp.Post(url, data, "application/json")
 
 	// 解析响应
 	var resp IyuuResponse

@@ -25,17 +25,35 @@ type EventHandler func(Event)
 
 // EventBus 事件总线
 // 实现发布-订阅模式，支持类型订阅、异步处理、并发安全
+// subscriber 记录单个订阅者：原始处理器与底层包装器的对应关系
+// 注销底层订阅时必须传入注册时的同一个 wrapper 实例（底层按函数值匹配）
+type subscriber struct {
+	handler EventHandler
+	wrapper func(...any)
+}
+
 type EventBus struct {
-	bus        eventBus.Bus              // 底层事件总线
-	wrapperMap map[string][]EventHandler // 事件类型 -> 包装器列表
-	mutex      sync.RWMutex              // 读写锁
+	bus           eventBus.Bus            // 底层事件总线
+	subscriberMap map[string][]subscriber // 事件类型 -> 订阅者列表
+	mutex         sync.RWMutex            // 读写锁
 }
 
 // NewEventBus 创建新的事件总线
 func NewEventBus() *EventBus {
 	return &EventBus{
-		bus:        eventBus.New(),
-		wrapperMap: make(map[string][]EventHandler),
+		bus:           eventBus.New(),
+		subscriberMap: make(map[string][]subscriber),
+	}
+}
+
+// newWrapper 创建底层事件总线的适配器，将 any 参数适配为 Event 接口
+func newWrapper(handler EventHandler) func(...any) {
+	return func(args ...any) {
+		if len(args) > 0 {
+			if event, ok := args[0].(Event); ok {
+				handler(event)
+			}
+		}
 	}
 }
 
@@ -44,17 +62,13 @@ func (eb *EventBus) Subscribe(eventType string, handler EventHandler) {
 	eb.mutex.Lock()
 	defer eb.mutex.Unlock()
 
-	// 创建包装函数，将 EventBus 的参数适配为 Event 接口
-	wrapper := func(args ...any) {
-		if len(args) > 0 {
-			if event, ok := args[0].(Event); ok {
-				handler(event)
-			}
-		}
-	}
+	wrapper := newWrapper(handler)
 
-	// 保存原始 handler 用于 Unsubscribe
-	eb.wrapperMap[eventType] = append(eb.wrapperMap[eventType], handler)
+	// 保存 handler 与 wrapper 的对应关系，用于后续注销
+	eb.subscriberMap[eventType] = append(eb.subscriberMap[eventType], subscriber{
+		handler: handler,
+		wrapper: wrapper,
+	})
 
 	// 订阅底层事件总线
 	eb.bus.Subscribe(eventType, wrapper)
@@ -65,17 +79,13 @@ func (eb *EventBus) SubscribeAsync(eventType string, handler EventHandler) {
 	eb.mutex.Lock()
 	defer eb.mutex.Unlock()
 
-	// 创建包装函数，将 EventBus 的参数适配为 Event 接口
-	wrapper := func(args ...any) {
-		if len(args) > 0 {
-			if event, ok := args[0].(Event); ok {
-				handler(event)
-			}
-		}
-	}
+	wrapper := newWrapper(handler)
 
-	// 保存原始 handler 用于 Unsubscribe
-	eb.wrapperMap[eventType] = append(eb.wrapperMap[eventType], handler)
+	// 保存 handler 与 wrapper 的对应关系，用于后续注销
+	eb.subscriberMap[eventType] = append(eb.subscriberMap[eventType], subscriber{
+		handler: handler,
+		wrapper: wrapper,
+	})
 
 	// 订阅底层事件总线（异步，非事务性）
 	eb.bus.SubscribeAsync(eventType, wrapper, false)
@@ -86,20 +96,12 @@ func (eb *EventBus) Unsubscribe(eventType string) {
 	eb.mutex.Lock()
 	defer eb.mutex.Unlock()
 
-	// 取消所有包装器的订阅
-	if handlers, exists := eb.wrapperMap[eventType]; exists {
-		for _, handler := range handlers {
-			// 创建包装函数用于匹配
-			wrapper := func(args ...any) {
-				if len(args) > 0 {
-					if event, ok := args[0].(Event); ok {
-						handler(event)
-					}
-				}
-			}
-			eb.bus.Unsubscribe(eventType, wrapper)
+	// 用注册时的同一 wrapper 实例注销底层订阅
+	if subscribers, exists := eb.subscriberMap[eventType]; exists {
+		for _, s := range subscribers {
+			eb.bus.Unsubscribe(eventType, s.wrapper)
 		}
-		delete(eb.wrapperMap, eventType)
+		delete(eb.subscriberMap, eventType)
 	}
 }
 
@@ -109,10 +111,10 @@ func (eb *EventBus) Publish(event Event) {
 }
 
 // PublishAsync 异步发布事件
+// 在独立 goroutine 中执行发布流程，立即返回，不阻塞调用方
+// 注意：即使订阅者通过 Subscribe 同步注册，其处理器也在后台 goroutine 中执行
 func (eb *EventBus) PublishAsync(event Event) {
-	// 底层的 Publish 已经是异步的（通过 SubscribeAsync 订阅）
-	// 这里直接调用 Publish
-	eb.bus.Publish(event.Type(), event)
+	go eb.bus.Publish(event.Type(), event)
 }
 
 // PublishWithTimeout 带超时的发布事件
@@ -137,7 +139,7 @@ func (eb *EventBus) PublishWithTimeout(event Event, timeout time.Duration) bool 
 func (eb *EventBus) GetSubscriberCount(eventType string) int {
 	eb.mutex.RLock()
 	defer eb.mutex.RUnlock()
-	return len(eb.wrapperMap[eventType])
+	return len(eb.subscriberMap[eventType])
 }
 
 // Clear 清空所有订阅者
@@ -145,8 +147,8 @@ func (eb *EventBus) Clear() {
 	eb.mutex.Lock()
 	defer eb.mutex.Unlock()
 
-	// 清空包装器映射
-	eb.wrapperMap = make(map[string][]EventHandler)
+	// 清空订阅者映射
+	eb.subscriberMap = make(map[string][]subscriber)
 }
 
 // HasCallback 检查是否有订阅者
@@ -164,25 +166,16 @@ func (eb *EventBus) UnsubscribeHandler(eventType string, handler EventHandler) {
 	eb.mutex.Lock()
 	defer eb.mutex.Unlock()
 
-	if handlers, exists := eb.wrapperMap[eventType]; exists {
-		// 找到并移除指定的 handler
-		for i, h := range handlers {
-			// 通过比较函数指针来判断是否是同一个 handler
-			h1Value := reflect.ValueOf(h)
-			h2Value := reflect.ValueOf(handler)
-			if h1Value.Pointer() == h2Value.Pointer() {
-				// 创建包装函数用于匹配
-				wrapper := func(args ...any) {
-					if len(args) > 0 {
-						if event, ok := args[0].(Event); ok {
-							h(event)
-						}
-					}
-				}
-				eb.bus.Unsubscribe(eventType, wrapper)
+	if subscribers, exists := eb.subscriberMap[eventType]; exists {
+		// 通过比较函数指针找到对应的订阅者
+		targetPtr := reflect.ValueOf(handler).Pointer()
+		for i, s := range subscribers {
+			if reflect.ValueOf(s.handler).Pointer() == targetPtr {
+				// 用注册时的同一 wrapper 实例注销底层订阅
+				eb.bus.Unsubscribe(eventType, s.wrapper)
 
-				// 从映射中移除
-				eb.wrapperMap[eventType] = append(handlers[:i], handlers[i+1:]...)
+				// 从列表中移除
+				eb.subscriberMap[eventType] = append(subscribers[:i], subscribers[i+1:]...)
 				break
 			}
 		}

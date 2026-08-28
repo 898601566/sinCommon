@@ -33,7 +33,7 @@ go.work.sum
 # 日志系统按小时轮转产生的日志目录
 logs/
 *.log
-
+runtime
 # 去重管理器文件存储
 *.dedup
 dedup_data/

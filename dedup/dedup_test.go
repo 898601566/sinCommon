@@ -4,7 +4,21 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/898601566/sinCommon/async"
 )
+
+// testConfig 返回使用临时目录隔离文件缓存的测试配置
+// 避免测试写入共享的 runtime/ 目录，导致下次运行读到残留数据（测试自污染）
+func testConfig(tb testing.TB) Config {
+	tb.Helper()
+	cfg := DefaultConfig()
+	cfg.FileCacheDir = tb.TempDir()
+	// Cleanup 按 LIFO 执行：本清理先于 TempDir 的 RemoveAll 运行，
+	// 等待异步持久化任务排空，避免后台写缓存与目录删除产生竞争（Windows 上表现为删除失败）
+	tb.Cleanup(func() { async.GetGlobalAsyncManager().Wait() })
+	return cfg
+}
 
 // TestConfig_DefaultConfig 测试默认配置
 func TestConfig_DefaultConfig(t *testing.T) {
@@ -58,7 +72,7 @@ func TestConfig_Validate(t *testing.T) {
 
 // TestNewDedupManager 测试创建去重管理器
 func TestNewDedupManager(t *testing.T) {
-	cfg := DefaultConfig()
+	cfg := testConfig(t)
 	dm, err := NewDedupManager(cfg)
 	if err != nil {
 		t.Fatalf("NewDedupManager() error = %v", err)
@@ -70,7 +84,7 @@ func TestNewDedupManager(t *testing.T) {
 
 // TestDedupManager_IsContentOnce 测试内容去重
 func TestDedupManager_IsContentOnce(t *testing.T) {
-	cfg := DefaultConfig()
+	cfg := testConfig(t)
 	cfg.Capacity = 10
 	dm, err := NewDedupManager(cfg)
 	if err != nil {
@@ -95,7 +109,7 @@ func TestDedupManager_IsContentOnce(t *testing.T) {
 
 // TestDedupManager_MultipleContent 测试多个内容去重
 func TestDedupManager_MultipleContent(t *testing.T) {
-	cfg := DefaultConfig()
+	cfg := testConfig(t)
 	cfg.Capacity = 20
 	dm, err := NewDedupManager(cfg)
 	if err != nil {
@@ -115,7 +129,7 @@ func TestDedupManager_MultipleContent(t *testing.T) {
 
 // TestDedupManager_Concurrency 测试并发安全性
 func TestDedupManager_Concurrency(t *testing.T) {
-	cfg := DefaultConfig()
+	cfg := testConfig(t)
 	cfg.Capacity = 100
 	dm, err := NewDedupManager(cfg)
 	if err != nil {
@@ -150,7 +164,7 @@ func TestDedupManager_Concurrency(t *testing.T) {
 
 // TestDedupManager_ClearPeriod 测试清空周期
 func TestDedupManager_ClearPeriod(t *testing.T) {
-	cfg := DefaultConfig()
+	cfg := testConfig(t)
 	cfg.Capacity = 10
 	dm, err := NewDedupManager(cfg)
 	if err != nil {
@@ -181,7 +195,7 @@ func TestDedupManager_ClearPeriod(t *testing.T) {
 
 // TestDedupManager_Reset 测试重置
 func TestDedupManager_Reset(t *testing.T) {
-	cfg := DefaultConfig()
+	cfg := testConfig(t)
 	cfg.Capacity = 10
 	dm, err := NewDedupManager(cfg)
 	if err != nil {
@@ -203,7 +217,7 @@ func TestDedupManager_Reset(t *testing.T) {
 
 // TestDedupManager_Cleanup 测试清理
 func TestDedupManager_Cleanup(t *testing.T) {
-	cfg := DefaultConfig()
+	cfg := testConfig(t)
 	cfg.Capacity = 10
 	dm, err := NewDedupManager(cfg)
 	if err != nil {
@@ -226,7 +240,7 @@ func TestDedupManager_Cleanup(t *testing.T) {
 
 // TestDedupManager_GetStats 测试获取统计信息
 func TestDedupManager_GetStats(t *testing.T) {
-	cfg := DefaultConfig()
+	cfg := testConfig(t)
 	cfg.Capacity = 10
 	dm, err := NewDedupManager(cfg)
 	if err != nil {
@@ -263,7 +277,7 @@ func TestDedupManager_GetStats(t *testing.T) {
 
 // TestDedupManager_HasContent 测试检查内容（只读）
 func TestDedupManager_HasContent(t *testing.T) {
-	cfg := DefaultConfig()
+	cfg := testConfig(t)
 	cfg.Capacity = 10
 	dm, err := NewDedupManager(cfg)
 	if err != nil {
@@ -287,7 +301,7 @@ func TestDedupManager_HasContent(t *testing.T) {
 
 // TestDedupManager_GetPeriodContentCount 测试获取周期内容数量
 func TestDedupManager_GetPeriodContentCount(t *testing.T) {
-	cfg := DefaultConfig()
+	cfg := testConfig(t)
 	cfg.Capacity = 10
 	dm, err := NewDedupManager(cfg)
 	if err != nil {
@@ -370,7 +384,7 @@ func TestConfig_GetExpiration(t *testing.T) {
 
 // TestDedupManager_ContentFiltering 测试内容过滤
 func TestDedupManager_ContentFiltering(t *testing.T) {
-	cfg := DefaultConfig()
+	cfg := testConfig(t)
 	cfg.Capacity = 10
 	dm, err := NewDedupManager(cfg)
 	if err != nil {
@@ -395,7 +409,7 @@ func TestDedupManager_ContentFiltering(t *testing.T) {
 
 // BenchmarkDedupManager_IsContentOnce 基准测试
 func BenchmarkDedupManager_IsContentOnce(b *testing.B) {
-	cfg := DefaultConfig()
+	cfg := testConfig(b)
 	cfg.Capacity = 1000
 	dm, _ := NewDedupManager(cfg)
 
